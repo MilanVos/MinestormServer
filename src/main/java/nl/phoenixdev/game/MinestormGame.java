@@ -5,42 +5,52 @@ import net.minestom.server.coordinate.Pos;
 import net.minestom.server.entity.GameMode;
 import net.minestom.server.event.GlobalEventHandler;
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent;
-import net.minestom.server.event.player.PlayerSpawnEvent;
 import net.minestom.server.instance.InstanceContainer;
 import net.minestom.server.instance.InstanceManager;
 import net.minestom.server.instance.LightingChunk;
 import net.minestom.server.instance.block.Block;
-import net.minestom.server.network.packet.server.play.TeamsPacket;
+import nl.phoenixdev.command.GamemodeCommand;
+import nl.phoenixdev.command.OpCommand;
+import nl.phoenixdev.command.StartMurderCommand;
+import nl.phoenixdev.listener.MurderMysteryListener;
 import nl.phoenixdev.listener.PlayerListener;
+import nl.phoenixdev.murdermystery.MurderMap;
+import nl.phoenixdev.murdermystery.MurderMysteryGame;
 
 public class MinestormGame {
 
     private InstanceContainer instance;
-    private static final Pos SPAWN = new Pos(0, 65, 0);
+    private static final Pos LOBBY_SPAWN = new Pos(0, MurderMap.getGroundY() + 1, 0);
 
     public void setup() {
         InstanceManager instanceManager = MinecraftServer.getInstanceManager();
 
         instance = instanceManager.createInstanceContainer();
         instance.setChunkSupplier(LightingChunk::new);
-        instance.setGenerator(unit -> {
-            unit.modifier().fillHeight(0, 64, Block.GRASS_BLOCK);
-            unit.modifier().fillHeight(1, 63, Block.DIRT);
-            unit.modifier().fillHeight(0, 1, Block.BEDROCK);
-        });
+        instance.setGenerator(unit -> unit.modifier().fillHeight(0, 1, Block.BEDROCK));
 
         GlobalEventHandler eventHandler = MinecraftServer.getGlobalEventHandler();
 
         eventHandler.addListener(AsyncPlayerConfigurationEvent.class, event -> {
             event.setSpawningInstance(instance);
-            event.getPlayer().setRespawnPoint(SPAWN);
+            event.getPlayer().setRespawnPoint(LOBBY_SPAWN);
         });
 
-        eventHandler.addListener(PlayerSpawnEvent.class, event -> {
-            event.getPlayer().setGameMode(GameMode.SURVIVAL);
-        });
+        MurderMap map = new MurderMap(instance);
+        map.generate();
+
+        MurderMysteryGame murderGame = new MurderMysteryGame(instance, map.getSpawnPoints(), map.getCoinSpawnPoints());
 
         new PlayerListener(instance).register(eventHandler);
+        new MurderMysteryListener(murderGame).register(eventHandler);
+
+        MinecraftServer.getCommandManager().register(new OpCommand());
+        MinecraftServer.getCommandManager().register(new StartMurderCommand(murderGame));
+        MinecraftServer.getCommandManager().register(new GamemodeCommand());
+        MinecraftServer.getCommandManager().register(new GamemodeCommand("gms", GameMode.SURVIVAL));
+        MinecraftServer.getCommandManager().register(new GamemodeCommand("gmc", GameMode.CREATIVE));
+        MinecraftServer.getCommandManager().register(new GamemodeCommand("gma", GameMode.ADVENTURE));
+        MinecraftServer.getCommandManager().register(new GamemodeCommand("gmsp", GameMode.SPECTATOR));
     }
 
     public InstanceContainer getInstance() {
